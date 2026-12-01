@@ -33,6 +33,8 @@ import (
 	"github.com/Autumn-27/artex/llmpolicy"
 	"github.com/Autumn-27/artex/llmpool"
 	"github.com/Autumn-27/artex/llmrec"
+	"github.com/Autumn-27/artex/qai"
+	"github.com/Autumn-27/artex/qaiqrt"
 	"github.com/Autumn-27/artex/report"
 	"github.com/Autumn-27/artex/server/perm"
 	"github.com/Autumn-27/artex/traffic"
@@ -64,6 +66,8 @@ type Server struct {
 	sandboxClient SandboxClient // result of the startup isolation self-test (isolation.go); zero when not run
 
 	chatBridges *chatBridgeRunner // inbound chat bridges (issue #5); nil without PostgreSQL
+	qai         *qai.Engine
+	qrt         *qaiqrt.Engine
 
 	// browser is the shared Chromium the operator can watch and take over
 	// (sharedbrowser.go); nil when turned off (-shared-browser=false).
@@ -241,6 +245,8 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 	s.initSetupToken()
 	s.loadPasswordVersion()
 	s.initSideQuestions()
+	s.initQAI()
+	s.initQRT()
 	// Circuit-breaker thresholds/cooldowns are hot parameters on the failure path; push the global retry policy to the Registry once at startup,
 	// and again on every policy save (saveLLMRetryPolicy).
 	s.applyRetryPolicy()
@@ -319,6 +325,8 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		seedPrompts(m.pg)            // seed built-in agent default prompt bodies into agent_prompts (only when empty)
 		warnBrokenSkills(s.skillDir) // surface skills whose frontmatter silently failed to parse
 		s.seedOrchestrationTools()   // seed P2 cross-task orchestration tools into the tools table (bindable per agent)
+		s.seedQAITools()
+		s.seedQRTTools()
 		if err := s.seedFindingRetester(); err != nil {
 			log.Printf("[retester] seed: %v", err)
 		}
@@ -1155,6 +1163,38 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "GET /api/intercept/judge", perm.Authenticated, s.interceptGetJudgeConfig)
 	s.handle(mux, "PUT /api/intercept/judge", perm.Authenticated, s.interceptSetJudgeConfig)
 	s.handle(mux, "GET /api/intercept/judge/usage", perm.Authenticated, s.interceptJudgeUsage) // cumulative token usage of fallback approval
+
+	// QUARTEX (Quantum AI)
+	s.handle(mux, "GET /api/qai/vendors", perm.Authenticated, s.pgQAIListVendors)
+	s.handle(mux, "GET /api/qai/providers", perm.Authenticated, s.pgQAIListProviders)
+	s.handle(mux, "POST /api/qai/providers", perm.Authenticated, s.pgQAISaveProvider)
+	s.handle(mux, "DELETE /api/qai/providers/{id}", perm.Authenticated, s.pgQAIDeleteProvider)
+	s.handle(mux, "POST /api/qai/providers/active", perm.Authenticated, s.pgQAIActivateProvider)
+	s.handle(mux, "POST /api/qai/providers/{id}/test", perm.Authenticated, s.pgQAITestProvider)
+	s.handle(mux, "GET /api/qai/status", perm.Authenticated, s.pgQAIStatus)
+	s.handle(mux, "GET /api/qai/jobs", perm.Authenticated, s.pgQAIListJobs)
+	s.handle(mux, "GET /api/qai/jobs/{id}", perm.Authenticated, s.pgQAIGetJob)
+	s.handle(mux, "POST /api/qai/jobs/{id}/cancel", perm.Authenticated, s.pgQAICancelJob)
+	s.handle(mux, "POST /api/qai/run", perm.Authenticated, s.pgQAIRun)
+	s.handle(mux, "POST /api/qai/pqc", perm.Authenticated, s.pgQAIPQC)
+	s.handle(mux, "GET /api/qai/pqc/rules", perm.Authenticated, s.pgQAIPQCRules)
+	// QUARTEX-QRT (crypto dependency graph + quantum prioritization)
+	s.handle(mux, "GET /api/qrt/graphs", perm.Authenticated, s.pgQRTListGraphs)
+	s.handle(mux, "GET /api/qrt/graphs/{id}/cbom", perm.Authenticated, s.pgQRTCBOM)
+	s.handle(mux, "POST /api/qrt/build", perm.Authenticated, s.pgQRTBuild)
+	s.handle(mux, "POST /api/qrt/optimize", perm.Authenticated, s.pgQRTOptimize)
+	s.handle(mux, "GET /api/qrt/runs", perm.Authenticated, s.pgQRTListRuns)
+	s.handle(mux, "GET /api/qrt/runs/{id}", perm.Authenticated, s.pgQRTGetRun)
+	s.handle(mux, "GET /api/qrt/runs/{id}/report", perm.Authenticated, s.pgQRTReport)
+	s.handle(mux, "GET /api/qrt/halflife", perm.Authenticated, s.pgQDTList)
+	s.handle(mux, "POST /api/qrt/halflife", perm.Authenticated, s.pgQDTCompute)
+	s.handle(mux, "GET /api/qrt/halflife/{id}", perm.Authenticated, s.pgQDTGet)
+	s.handle(mux, "GET /api/qrt/halflife/{id}/report", perm.Authenticated, s.pgQDTReport)
+	s.handle(mux, "GET /api/qrt/dynamic", perm.Authenticated, s.pgQRTDynamicList)
+	s.handle(mux, "POST /api/qrt/dynamic", perm.Authenticated, s.pgQRTDynamicCreate)
+	s.handle(mux, "GET /api/qrt/dynamic/{id}", perm.Authenticated, s.pgQRTDynamicGet)
+	s.handle(mux, "GET /api/qrt/dynamic/{id}/report", perm.Authenticated, s.pgQRTDynamicReport)
+	s.handle(mux, "POST /api/qrt/intent", perm.Authenticated, s.pgQRTIntent)
 
 	return mux
 }
