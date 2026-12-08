@@ -21,6 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { Progress } from "@/components/ui/progress";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatTokens } from "@/lib/format";
@@ -28,6 +29,8 @@ import { setVisibleInterval } from "@/lib/polling";
 import type { Activity } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useActiveCompany } from "@/stores/company/company-store";
+
+import { BugBountyDashboardPanel } from "./bug-bounty-dashboard-panel";
 
 import { dashboardPageReducer, initialDashboardPageState } from "./_state/dashboard-page.reducer";
 
@@ -479,6 +482,17 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      <Tabs defaultValue="overview" className="flex flex-1 flex-col gap-4">
+        <TabsList className="w-fit">
+          <TabsTrigger value="overview" className="text-xs">
+            {t("Overview")}
+          </TabsTrigger>
+          <TabsTrigger value="bugbounty" className="text-xs">
+            {t("Bug Bounty")}
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="overview" className="flex flex-col gap-4">
       {/* ── Row 1: 5 stat cards ── */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {/* Active tasks */}
@@ -1217,6 +1231,12 @@ export default function DashboardPage() {
           )}
         </Card>
       </div>
+        </TabsContent>
+
+        <TabsContent value="bugbounty">
+          <BugBountyDashboardPanel />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
