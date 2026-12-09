@@ -62,6 +62,38 @@ func TestOptimizeModeSAUsesSimulatedAnnealing(t *testing.T) {
 	}
 }
 
+func TestOptimizeDynamicModeSARespectsPrecedence(t *testing.T) {
+	g := BuildGraph(15, []Observation{
+		{Kind: ObservationTLS, Text: "TLS_RSA_WITH_AES_128_CBC_SHA", AssetIDs: []int64{1}},
+		{Kind: ObservationJWT, Text: `{"alg":"RS256","typ":"JWT"}`, AssetIDs: []int64{2}},
+	}, nil)
+	cands := BuildCandidates(g, 10)
+	if len(cands) < 2 {
+		t.Fatalf("expected at least 2 candidates, got %d", len(cands))
+	}
+	e := New(nil, nil)
+	run, err := e.OptimizeDynamic(context.Background(), g, &RunResult{Candidates: cands}, nil, DynamicOptions{
+		Mode:            "sa",
+		Periods:         3,
+		BudgetPerPeriod: 30,
+		Precedence:      map[string][]string{cands[0].Key: {cands[1].Key}},
+	})
+	if err != nil {
+		t.Fatalf("OptimizeDynamic(sa): %v", err)
+	}
+	if run.Solver != "local-sa-dynamic" || run.Backend != "simulated-annealing" {
+		t.Fatalf("unexpected solver/backend: %q / %q", run.Solver, run.Backend)
+	}
+	p0, ok0 := planPeriodByKey(DynamicPlan{Periods: run.Periods}, cands[0].Key)
+	p1, ok1 := planPeriodByKey(DynamicPlan{Periods: run.Periods}, cands[1].Key)
+	if !ok0 || !ok1 || p1 > p0 {
+		t.Fatalf("precedence violated: p0=%d (%v), p1=%d (%v)", p0, ok0, p1, ok1)
+	}
+	if _, ok := run.Score["qubo_energy"]; !ok {
+		t.Fatalf("expected qubo_energy in score: %+v", run.Score)
+	}
+}
+
 func TestBuildQAOAFromQUBOAndSimulateLocally(t *testing.T) {
 	g := BuildGraph(21, []Observation{
 		{Kind: ObservationTLS, Text: "TLS_RSA_WITH_AES_128_CBC_SHA", AssetIDs: []int64{1}},
