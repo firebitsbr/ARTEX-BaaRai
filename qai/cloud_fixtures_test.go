@@ -2,12 +2,44 @@ package qai
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestProbeTLSPQCRealTLS13Server(t *testing.T) {
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	srv.TLS = &tls.Config{
+		MinVersion: tls.VersionTLS13,
+		CurvePreferences: []tls.CurveID{
+			tls.X25519MLKEM768,
+			tls.X25519,
+		},
+	}
+	srv.StartTLS()
+	defer srv.Close()
+
+	res := ProbeTLSPQC(context.Background(), srv.Listener.Addr().String(), true)
+	if !res.Reachable {
+		t.Fatalf("expected reachable TLS server, got error=%q (%+v)", res.Error, res)
+	}
+	if res.TLSVersion != "TLS 1.3" {
+		t.Fatalf("TLSVersion = %q, want TLS 1.3", res.TLSVersion)
+	}
+	if res.KeyExchangeGroup != "X25519MLKEM768" || !res.HybridPQC || !res.PostQuantumReady {
+		t.Fatalf("expected X25519MLKEM768 hybrid PQC negotiation, got %+v", res)
+	}
+	if res.CertAlgorithm == "" {
+		t.Fatalf("expected leaf cert algorithm, got %+v", res)
+	}
+}
 
 func TestCloudVendorFixturesIBMBraketDWave(t *testing.T) {
 	t.Run("ibm-quantum", func(t *testing.T) {
@@ -33,13 +65,7 @@ func TestCloudVendorFixturesIBMBraketDWave(t *testing.T) {
 			t.Fatal(err)
 		}
 		adapter, _ := NewAdapter("ibm-quantum")
-		job, _, err := adapter.Submit(context.Background(), client, cfg, Request{Kind: JobCircuit, Program: `OPENQASM 3.0;
-include "stdgates.inc";
-qubit[2] q;
-bit[2] c;
-h q[0];
-cx q[0], q[1];
-c = measure q;`, Shots: 100})
+		job, _, err := adapter.Submit(context.Background(), client, cfg, Request{Kind: JobCircuit, Program: defaultBellQASM3, Shots: 100})
 		if err != nil {
 			t.Fatalf("Submit: %v", err)
 		}
@@ -86,13 +112,7 @@ c = measure q;`, Shots: 100})
 			t.Fatal(err)
 		}
 		adapter, _ := NewAdapter("aws-braket")
-		job, _, err := adapter.Submit(context.Background(), client, cfg, Request{Kind: JobCircuit, Program: `OPENQASM 3.0;
-include "stdgates.inc";
-qubit[2] q;
-bit[2] c;
-h q[0];
-cx q[0], q[1];
-c = measure q;`, Shots: 100})
+		job, _, err := adapter.Submit(context.Background(), client, cfg, Request{Kind: JobCircuit, Program: defaultBellQASM3, Shots: 100})
 		if err != nil {
 			t.Fatalf("Submit: %v", err)
 		}
@@ -148,3 +168,14 @@ c = measure q;`, Shots: 100})
 	})
 }
 
+func TestSDKVenvPathOverride(t *testing.T) {
+	customVenv := filepath.Join(t.TempDir(), "custom-qai-venv")
+	t.Setenv("ARTEX_QAI_VENV", customVenv)
+	statuses := DetectSDKStatus(context.Background())
+	if len(statuses) == 0 || statuses[0].VenvPath != customVenv {
+		t.Fatalf("expected VenvPath %q, got %+v", customVenv, statuses)
+	}
+	if _, err := os.Stat(customVenv); !os.IsNotExist(err) {
+		t.Fatalf("DetectSDKStatus should not eagerly create venv before InstallSDK")
+	}
+}

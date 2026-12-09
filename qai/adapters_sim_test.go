@@ -1,6 +1,7 @@
 package qai
 
 import (
+	"context"
 	"strings"
 	"testing"
 )
@@ -16,13 +17,7 @@ func TestBuildVendorPayloads(t *testing.T) {
 			"provider_id": "ionq",
 		},
 	}
-	circuitReq := Request{Kind: JobCircuit, Program: `OPENQASM 3.0;
-include "stdgates.inc";
-qubit[2] q;
-bit[2] c;
-h q[0];
-cx q[0], q[1];
-c = measure q;`, Shots: 200}
+	circuitReq := Request{Kind: JobCircuit, Program: defaultBellQASM3, Shots: 200}
 	quboReq := Request{Kind: JobQUBO, Program: `{"Q":{"0,0":-5,"0,1":12},"variables":2}`, Shots: 150}
 
 	ibm := BuildVendorPayload("ibm-quantum", cfg, circuitReq)
@@ -86,13 +81,7 @@ func TestLocalSimulatorBellAndQUBO(t *testing.T) {
 		t.Fatalf("local://in-process validation failed: %v", err)
 	}
 
-	job, res, err := RunLocalSimulator(cfg, Request{Kind: JobCircuit, Program: `OPENQASM 3.0;
-include "stdgates.inc";
-qubit[2] q;
-bit[2] c;
-h q[0];
-cx q[0], q[1];
-c = measure q;`, Shots: 200})
+	job, res, err := RunLocalSimulator(cfg, Request{Kind: JobCircuit, Program: defaultBellQASM3, Shots: 200})
 	if err != nil {
 		t.Fatalf("RunLocalSimulator(circuit): %v", err)
 	}
@@ -138,3 +127,23 @@ func TestNormalizeCountsProbabilityHistogram(t *testing.T) {
 	}
 }
 
+func TestSDKCatalogAndTestPresets(t *testing.T) {
+	sdks := SDKCatalog()
+	if len(sdks) < 8 {
+		t.Fatalf("expected at least 8 SDK entries, got %d", len(sdks))
+	}
+	presets := TestPresets()
+	wantIDs := []string{"pqc", "ml-kem", "ml-dsa", "hybrid", "x25519mlkem768", "hndl"}
+	if len(presets) != len(wantIDs) {
+		t.Fatalf("got %d presets, want %d", len(presets), len(wantIDs))
+	}
+	for _, id := range wantIDs {
+		out, err := RunTestPreset(context.Background(), id, nil)
+		if err != nil {
+			t.Fatalf("RunTestPreset(%s): %v", id, err)
+		}
+		if !out.Passed || len(out.PQC.Issues) == 0 || out.CircuitResult == nil {
+			t.Fatalf("preset %s failed: %+v", id, out)
+		}
+	}
+}
