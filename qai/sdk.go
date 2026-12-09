@@ -70,6 +70,11 @@ type TestPresetResult struct {
 	FindingNote   string     `json:"finding_note"`
 }
 
+// sdkCatalog is the install allowlist: InstallSDK accepts only IDs listed
+// here, and every package is pinned to an exact version so an install is
+// reproducible (the qiskit/aer/ibm-runtime trio was resolver-checked as a
+// set; bump pins deliberately, never to floating ranges). Transitive
+// dependencies are still resolved by pip at install time.
 var sdkCatalog = []SDKSpec{
 	{
 		ID:               "quartex-local-sim",
@@ -88,9 +93,9 @@ var sdkCatalog = []SDKSpec{
 		Vendor:           "qiskit-aer",
 		Category:         "simulator",
 		Description:      "IBM Qiskit SDK, Qiskit Aer simulator, and IBM Quantum Runtime client.",
-		Packages:         []string{"qiskit", "qiskit-aer", "qiskit-ibm-runtime"},
+		Packages:         []string{"qiskit==2.6.3", "qiskit-aer==0.18.4", "qiskit-ibm-runtime==0.52.1"},
 		ImportCheck:      "qiskit_aer",
-		InstallCmd:       "~/.artex/qai-venv/bin/pip install qiskit qiskit-aer qiskit-ibm-runtime",
+		InstallCmd:       "~/.artex/qai-venv/bin/pip install qiskit==2.6.3 qiskit-aer==0.18.4 qiskit-ibm-runtime==0.52.1",
 		AutoConfigVendor: "qiskit-aer",
 		AutoConfigURL:    "local://in-process",
 	},
@@ -100,9 +105,9 @@ var sdkCatalog = []SDKSpec{
 		Vendor:           "nvidia-quantum",
 		Category:         "simulator",
 		Description:      "NVIDIA CUDA-Q quantum acceleration SDK and local GPU simulator.",
-		Packages:         []string{"cudaq"},
+		Packages:         []string{"cudaq==0.17.0"},
 		ImportCheck:      "cudaq",
-		InstallCmd:       "~/.artex/qai-venv/bin/pip install cudaq",
+		InstallCmd:       "~/.artex/qai-venv/bin/pip install cudaq==0.17.0",
 		AutoConfigVendor: "nvidia-quantum",
 		AutoConfigURL:    "local://in-process",
 	},
@@ -112,9 +117,9 @@ var sdkCatalog = []SDKSpec{
 		Vendor:           "aws-braket",
 		Category:         "cloud",
 		Description:      "AWS Braket Python SDK for circuit execution and annealing tasks.",
-		Packages:         []string{"amazon-braket-sdk"},
+		Packages:         []string{"amazon-braket-sdk==1.128.2"},
 		ImportCheck:      "braket",
-		InstallCmd:       "~/.artex/qai-venv/bin/pip install amazon-braket-sdk",
+		InstallCmd:       "~/.artex/qai-venv/bin/pip install amazon-braket-sdk==1.128.2",
 		AutoConfigVendor: "aws-braket",
 	},
 	{
@@ -123,9 +128,9 @@ var sdkCatalog = []SDKSpec{
 		Vendor:           "azure-quantum",
 		Category:         "cloud",
 		Description:      "Microsoft Azure Quantum SDK for Q#, IonQ, Quantinuum, and QIO targets.",
-		Packages:         []string{"azure-quantum"},
+		Packages:         []string{"azure-quantum==3.14.0"},
 		ImportCheck:      "azure.quantum",
-		InstallCmd:       "~/.artex/qai-venv/bin/pip install azure-quantum",
+		InstallCmd:       "~/.artex/qai-venv/bin/pip install azure-quantum==3.14.0",
 		AutoConfigVendor: "azure-quantum",
 	},
 	{
@@ -134,9 +139,9 @@ var sdkCatalog = []SDKSpec{
 		Vendor:           "dwave",
 		Category:         "cloud",
 		Description:      "D-Wave Ocean tools for QUBO and Ising annealing via Leap.",
-		Packages:         []string{"dwave-ocean-sdk"},
+		Packages:         []string{"dwave-ocean-sdk==9.6.0"},
 		ImportCheck:      "dwave.system",
-		InstallCmd:       "~/.artex/qai-venv/bin/pip install dwave-ocean-sdk",
+		InstallCmd:       "~/.artex/qai-venv/bin/pip install dwave-ocean-sdk==9.6.0",
 		AutoConfigVendor: "dwave",
 	},
 	{
@@ -145,9 +150,9 @@ var sdkCatalog = []SDKSpec{
 		Vendor:           "xanadu",
 		Category:         "cloud",
 		Description:      "PennyLane differentiable quantum programming and photonic SDK.",
-		Packages:         []string{"pennylane"},
+		Packages:         []string{"pennylane==0.45.1"},
 		ImportCheck:      "pennylane",
-		InstallCmd:       "~/.artex/qai-venv/bin/pip install pennylane",
+		InstallCmd:       "~/.artex/qai-venv/bin/pip install pennylane==0.45.1",
 		AutoConfigVendor: "xanadu",
 	},
 	{
@@ -156,9 +161,9 @@ var sdkCatalog = []SDKSpec{
 		Vendor:      "qai-gateway",
 		Category:    "pqc",
 		Description: "Python bindings for ML-KEM, ML-DSA, and hybrid post-quantum primitives.",
-		Packages:    []string{"liboqs-python"},
+		Packages:    []string{"liboqs-python==0.16.0.2"},
 		ImportCheck: "oqs",
-		InstallCmd:  "~/.artex/qai-venv/bin/pip install liboqs-python",
+		InstallCmd:  "~/.artex/qai-venv/bin/pip install liboqs-python==0.16.0.2",
 	},
 }
 
@@ -248,6 +253,33 @@ print(json.dumps(out))`
 	return res
 }
 
+// cappedBuffer keeps only the last limit bytes written to it, so a chatty
+// installer cannot grow memory without bound; the tail is where pip reports
+// the actual failure.
+type cappedBuffer struct {
+	buf   []byte
+	limit int
+}
+
+func (c *cappedBuffer) Write(p []byte) (int, error) {
+	c.buf = append(c.buf, p...)
+	if len(c.buf) > c.limit {
+		c.buf = append([]byte(nil), c.buf[len(c.buf)-c.limit:]...)
+	}
+	return len(p), nil
+}
+
+// runCapped runs a command with stdout+stderr captured through a cappedBuffer.
+func runCapped(ctx context.Context, name string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Env = append(os.Environ(), "PIP_DISABLE_PIP_VERSION_CHECK=1")
+	buf := &cappedBuffer{limit: 8192}
+	cmd.Stdout = buf
+	cmd.Stderr = buf
+	err := cmd.Run()
+	return strings.TrimSpace(string(buf.buf)), err
+}
+
 // InstallSDK installs one allowlisted SDK inside an isolated ARTEX virtualenv
 // (~/.artex/qai-venv or ARTEX_QAI_VENV) to avoid system PEP 668 conflicts.
 func InstallSDK(ctx context.Context, id string) (*SDKInstallResult, error) {
@@ -279,7 +311,7 @@ func InstallSDK(ctx context.Context, id string) (*SDKInstallResult, error) {
 		if mkErr := os.MkdirAll(filepath.Dir(venvDir), 0o755); mkErr != nil {
 			return &SDKInstallResult{ID: spec.ID, OK: false, VenvPath: venvDir, Error: mkErr.Error()}, nil
 		}
-		if out, venvErr := exec.CommandContext(tctx, "python3", "-m", "venv", venvDir).CombinedOutput(); venvErr != nil {
+		if out, venvErr := runCapped(tctx, "python3", "-m", "venv", venvDir); venvErr != nil {
 			return &SDKInstallResult{
 				ID:       spec.ID,
 				OK:       false,
@@ -289,12 +321,8 @@ func InstallSDK(ctx context.Context, id string) (*SDKInstallResult, error) {
 			}, nil
 		}
 	}
-	args := append([]string{"-m", "pip", "install"}, spec.Packages...)
-	out, err := exec.CommandContext(tctx, venvPy, args...).CombinedOutput()
-	outStr := strings.TrimSpace(string(out))
-	if len(outStr) > 4096 {
-		outStr = outStr[len(outStr)-4096:]
-	}
+	args := append([]string{"-m", "pip", "install", "--disable-pip-version-check"}, spec.Packages...)
+	outStr, err := runCapped(tctx, venvPy, args...)
 	if err != nil {
 		return &SDKInstallResult{
 			ID:       spec.ID,

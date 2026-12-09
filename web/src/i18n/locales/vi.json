@@ -2862,9 +2862,6 @@
   "The per-task audit file is not being written yet.": "Tệp kiểm toán của nhiệm vụ chưa được ghi.",
   "No decisions recorded yet.": "Chưa ghi nhận quyết định nào.",
   "Older entries are not shown.": "Các mục cũ hơn không được hiển thị.",
-  "(coverage scope, not enforced, {count} in total)": null,
-  "Applies to this task only and is not written to global rules. Evaluation order: \"Block\" rules (including global ones) match first, and a hit forbids testing; with no hit and \"Allow\" rules configured for this task, an asset must match an allow rule to be permitted, otherwise testing is likewise forbidden; with no allow rules configured, no whitelist is active.": null,
-  "Timeout · Heartbeat · First intent": null,
   "Activate": "Activate",
   "Active provider": "Active provider",
   "Avg risk {n}": "Avg risk {n}",
@@ -3033,5 +3030,8 @@
   "TLS Version": "TLS Version",
   "Key Exchange": "Key Exchange",
   "Cipher Suite": "Cipher Suite",
-  "Certificate": "Certificate"
+  "Certificate": "Certificate",
+  "Fixture-validated": "Fixture-validated",
+  "Experimental wire format": "Experimental wire format",
+  "QAOA here is illustrative: p=1 with fixed angles (gamma=pi/4, beta=pi/8). Prefer Simulated Annealing for decision quality.": "QAOA here is illustrative: p=1 with fixed angles (gamma=pi/4, beta=pi/8). Prefer Simulated Annealing for decision quality."
 }

@@ -894,6 +894,9 @@ export default function QUARTEXPage() {
                       <TableCell>
                         <div className="font-medium">{v.name}</div>
                         <div className="text-muted-foreground font-mono text-xs">{v.id}</div>
+                        <Badge variant="outline" className="mt-1">
+                          {v.validated ? t("Fixture-validated") : t("Experimental wire format")}
+                        </Badge>
                       </TableCell>
                       <TableCell>{v.family}</TableCell>
                       <TableCell className="font-mono text-xs">{v.auth}</TableCell>

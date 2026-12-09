@@ -6,12 +6,21 @@ import (
 	"crypto/ed25519"
 	"crypto/rsa"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
 )
+
+// errBlockedProbeTarget marks targets the TLS probe refuses to dial:
+// unspecified, multicast, and link-local addresses (including the cloud
+// metadata address 169.254.169.254). Loopback and private addresses stay
+// allowed: the probe is an authenticated operator diagnostic (never an
+// agent tool), and lab targets are commonly private or local.
+var errBlockedProbeTarget = errors.New("blocked probe target")
 
 // TLSProbeResult reports the negotiated TLS version, cipher suite, key
 // exchange group, hybrid post-quantum status, and leaf certificate details.
@@ -31,7 +40,9 @@ type TLSProbeResult struct {
 }
 
 // ProbeTLSPQC connects to target over TLS and checks whether the peer negotiates
-// a post-quantum hybrid key exchange group such as X25519MLKEM768.
+// a post-quantum hybrid key exchange group such as X25519MLKEM768. The host is
+// resolved exactly once and only validated addresses are dialed, so a hostname
+// cannot rebind to a blocked address between checking and connecting.
 func ProbeTLSPQC(ctx context.Context, target string, insecureSkipVerify bool) TLSProbeResult {
 	addr, serverName, err := normalizeTLSTarget(target)
 	if err != nil {
@@ -41,9 +52,18 @@ func ProbeTLSPQC(ctx context.Context, target string, insecureSkipVerify bool) TL
 			Error:   err.Error(),
 		}
 	}
+	host, port, _ := net.SplitHostPort(addr)
+	dialAddr, rerr := resolveProbeTarget(ctx, host, port)
+	if rerr != nil {
+		verdict := "connection failed"
+		if errors.Is(rerr, errBlockedProbeTarget) {
+			verdict = "blocked target"
+		}
+		return TLSProbeResult{Target: addr, Verdict: verdict, Error: rerr.Error()}
+	}
 
 	dialer := &net.Dialer{Timeout: 8 * time.Second}
-	rawConn, err := dialer.DialContext(ctx, "tcp", addr)
+	rawConn, err := dialer.DialContext(ctx, "tcp", dialAddr)
 	if err != nil {
 		return TLSProbeResult{
 			Target:  addr,
@@ -136,11 +156,48 @@ func normalizeTLSTarget(raw string) (addr, serverName string, err error) {
 	if port == "" {
 		port = "443"
 	}
+	// Keep the literal IP as ServerName too: Go then verifies IP SANs
+	// instead of skipping name verification for IP targets.
 	serverName = host
-	if net.ParseIP(host) != nil {
-		serverName = ""
-	}
 	return net.JoinHostPort(host, port), serverName, nil
+}
+
+// blockedProbeIP reports whether ip must never be dialed by the TLS probe.
+func blockedProbeIP(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	if !ip.IsValid() {
+		return true
+	}
+	// IsLinkLocalUnicast covers 169.254.0.0/16 (cloud metadata) and fe80::/10.
+	return ip.IsUnspecified() || ip.IsMulticast() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast()
+}
+
+// resolveProbeTarget resolves host once and returns a dial address for the
+// first permitted IP, or an errBlockedProbeTarget error when every candidate
+// is blocked.
+func resolveProbeTarget(ctx context.Context, host, port string) (string, error) {
+	if ip, err := netip.ParseAddr(host); err == nil {
+		ip = ip.Unmap()
+		if blockedProbeIP(ip) {
+			return "", fmt.Errorf("%w: %s is not a permitted probe target", errBlockedProbeTarget, ip)
+		}
+		return net.JoinHostPort(ip.String(), port), nil
+	}
+	addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if err != nil {
+		return "", err
+	}
+	for _, a := range addrs {
+		ip, ok := netip.AddrFromSlice([]byte(a.IP))
+		if !ok {
+			continue
+		}
+		ip = ip.Unmap()
+		if !blockedProbeIP(ip) {
+			return net.JoinHostPort(ip.String(), port), nil
+		}
+	}
+	return "", fmt.Errorf("%w: %s resolves only to blocked addresses", errBlockedProbeTarget, host)
 }
 
 func tlsVersionName(v uint16) string {

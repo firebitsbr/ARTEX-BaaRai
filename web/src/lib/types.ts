@@ -2029,6 +2029,8 @@ export interface QAIVendor {
   capabilities: string[];
   languages: string[];
   note: string;
+  /** True when the wire format is covered by fixture/simulator tests. */
+  validated?: boolean;
 }
 
 export interface QAIProvider {
