@@ -199,13 +199,34 @@ maximum 5 min). A synchronous vendor response is stored as a completed job with 
   (migration `0030_quartex.sql`) and survive restarts.
 - Vendor API shapes are approximate defaults. Before using a new vendor in production, verify the
   adapter path against that vendor's current API docs and point it at your own gateway if needed.
+  The catalogue marks fixture-validated adapters with `validated: true` in `/api/qai/vendors`
+  (IBM Quantum, AWS Braket and D-Wave wire fixtures, plus the in-process simulator vendors);
+  every other vendor is badged "Experimental wire format" in the UI.
+- SDK installs are allowlist-only: the endpoint accepts a catalogue ID, never arbitrary package
+  names, installs exact-pinned versions into `~/.artex/qai-venv` (or `ARTEX_QAI_VENV`), and
+  captures installer output through a capped buffer. Transitive dependencies are still
+  resolved by pip at install time.
+- `POST /api/qai/tls-probe` is an authenticated operator diagnostic, not an agent tool. It
+  resolves the target once, refuses unspecified/multicast/link-local addresses (including the
+  cloud metadata address), and dials only the validated IP; loopback and private lab targets
+  remain permitted for authorized engagements.
+- Every `/api/qai/*` and `/api/qrt/*` route is registered with `Server.handle` and
+  `perm.Authenticated`, matching the upstream route-permission system (unregistered patterns
+  are denied).
 
 ## Limitations
 
 - No native SDKs are embedded: integration is REST/JSON plus SigV4/OAuth2/Azure token handling.
-- Native circuit languages are passed through as program text; QUARTEX does not parse or compile
-  QASM/Q#/Quil locally.
-- No in-process simulators; simulator vendors require an operator-hosted gateway.
+  Optional Python SDKs can be installed into the isolated `~/.artex/qai-venv` from the UI
+  allowlist (exact-pinned versions); they are never imported by the Go server.
+- Cloud circuit languages are passed through as program text to the vendor adapter. Locally,
+  QUARTEX parses only the OpenQASM 3 subset its in-process simulator implements
+  (`h`, `x`, `y`, `z`, `rx`, `ry`, `rz`, `cx`/`cnot`, `cz`, `rzz`, `measure`);
+  Q#/Quil/Cirq and vendor-native formats are not parsed or compiled locally.
+- The in-process simulator (`local://in-process`) covers small OpenQASM 3 statevectors plus
+  local QUBO simulated annealing and QRNG. It is a classical simulator for development and
+  tests, not quantum hardware, and large circuits still need an operator-hosted simulator
+  gateway.
 - `qai_infer` is batch-oriented. It is not a low-latency replacement for the main LLM profile.
 - AWS SigV4 is implemented for JSON POST requests; S3-style services and streaming APIs need a
   dedicated adapter.
@@ -252,8 +273,8 @@ plan, FIPS/SP mappings, evidence ledger and proposed planner intents. `qaiqrt_ne
 real planner intent only with `confirm=true`; parent IDs must be fact/finding nodes and asset IDs
 still pass `CheckAssetsIntercept`. Host-tool calls also traverse the normal guard/intercept target
 gate. The task detail page exposes the whole flow under the **QRT crypto graph** tab. The same
-graph can be exported as a CycloneDX-shaped CBOM following arXiv:2503.19531; see
-[the implementation note](papers/2503.19531.md).
+graph can be exported as a CycloneDX-shaped CBOM following arXiv:2503.19531 (the mapping is
+implemented in `qaiqrt/cbom.go`).
 
 ### HTTP API
 
@@ -279,18 +300,17 @@ graph can be exported as a CycloneDX-shaped CBOM following arXiv:2503.19531; see
 ### Limitations
 
 - `qaiqrt/parse.go` runs real `crypto/x509`, JWT header, and TLS directive parsing on captured evidence, while `POST /api/qai/tls-probe` (`ProbeTLSPQC`) tests live endpoints for TLS 1.3 `X25519MLKEM768` negotiation.
-- `qaiqrt.BuildQAOAFromQUBO` encodes linear (`rz`) and quadratic (`cx; rz; cx`) Ising terms directly from the QUBO matrix with fixed p=1 angles (`gamma = pi/4`, `beta = pi/8`). Prefer `mode: "sa"` (default in the QRT Task UI) for real QUBO and Dynamic Waves decision quality.
+- `qaiqrt.BuildQAOAFromQUBO` encodes linear (`rz`) and quadratic (`cx; rz; cx`) Ising terms directly from the QUBO matrix with fixed p=1 angles (`gamma = pi/4`, `beta = pi/8`). QAOA runs are therefore always recorded with solver `qai-qaoa-p1-fixed` and an explicit illustrative warning (plus a `+local-greedy-fallback` suffix when the sample selected nothing); prefer `mode: "sa"` (default in the QRT Task UI) for real QUBO and Dynamic Waves decision quality.
 - Local Simulated Annealing and in-process simulation are classical solvers, not quantum hardware results.
-- SDK installs from the UI target `~/.artex/qai-venv` (override with `ARTEX_QAI_VENV`) to avoid system PEP 668 errors.
-- Wire fixtures are validated in tests for `ibm-quantum`, `aws-braket`, and `dwave`; other cloud vendors should use a local/cloud gateway until tested against live tenant credentials.
+- SDK installs from the UI target `~/.artex/qai-venv` (override with `ARTEX_QAI_VENV`) to avoid system PEP 668 errors. Only catalogue packages are installable, pinned to exact versions.
+- Wire fixtures are validated in tests for `ibm-quantum`, `aws-braket`, and `dwave` (and simulator tests for `qiskit-aer`/`nvidia-quantum`); those vendors carry `validated: true`. Other cloud vendors should use a local/cloud gateway until tested against live tenant credentials.
 
 ## QUARTEX-QDT: crypto decryption twin
 
 QUARTEX-QDT (`qaiqrt/qdt.go`, migration `0032_quartex_qdt.sql`) turns the QRT graph into a temporal
 migration model. Instead of asking only "is this primitive weak?", it asks "when does captured data
 become decryptable, and is there still a migration window before that?". The evidence register,
-ownership and migration-wave layer follows arXiv:2605.16549; see
-[the implementation note](papers/2605.16549.md).
+ownership and migration-wave layer follows arXiv:2605.16549.
 
 ### Model
 
@@ -312,8 +332,8 @@ renders the Markdown report with a prioritized timeline and evidence ledger.
 
 ### Dynamic migration waves
 
-The QRT planner also supports a time-indexed QUBO inspired by arXiv:2007.00017; see
-[the implementation note](papers/2007.00017.md). `qaiqrt_dynamic` and `POST /api/qrt/dynamic`
+The QRT planner also supports a time-indexed QUBO inspired by arXiv:2007.00017.
+`qaiqrt_dynamic` and `POST /api/qrt/dynamic`
 schedule candidates across rolling periods with a per-period cost budget, risk growth for delayed
 migrations, optional discounting and precedence constraints. QDT migration waves are used as soft
 hints. Runs are persisted with their objective, schedule, budget usage and Markdown report.
@@ -326,10 +346,29 @@ hints. Runs are persisted with their objective, schedule, budget usage and Markd
 - QDT does not automatically read retention policies; supply `default_retention_years` or per-rule /
   per-asset `retention` values from your data inventory.
 
-## Upstream PR split guide (`BaaRai/ARTEX`)
+## Upstream submission (`BaaRai/ARTEX`)
 
-To respect the upstream ~2,500-line / 15-file review guideline from PR #731 and resolve migration conflicts with `upstream/main`:
+This branch is rebased onto current `upstream/main`. The QUARTEX migrations are numbered
+`0030_quartex.sql` … `0033_qdt_exposure_register.sql`, above upstream's `0029_users.sql` at
+rebase time; renumber again if upstream gains migrations before merge.
 
-1. **PR 3A — Core QAI & Local Simulator (`qai/` + unit tests)**: `vendors.go`, `config.go`, `client.go`, `adapters.go`, `simulator.go`, `pqc.go`, `tls_probe.go`, `sdk.go`, `engine.go`.
-2. **PR 3B — Crypto Graph, CBOM, QDT & Solvers (`qaiqrt/` + unit tests)**: `parse.go`, `build.go`, `cbom.go`, `optimize.go`, `qdt.go`, `dynamic.go`, `report.go`.
-3. **PR 3C — Persistence, HTTP API & Web UI**: renumbered migrations above `upstream/main` `HEAD`, `db/quartex*.go`, `server/quartex*.go`, `server/server.go`, and `web/src/...`.
+A single PR carrying the whole feature (~14k lines) exceeds the upstream review-size guideline
+(~2,500 lines / 15 files per PR), so submit it as the stacked `split/731-*` series — each
+branch on top of the previous one, in order:
+
+1. `split/731-01-db-migrations` — migrations 0030–0033, `db/schema.sql`, secret column.
+2. `split/731-02-qai-provider` — `qai/` core: vendors, config, client, adapters, simulator,
+   PQC rules, TLS probe, SDK lab, engine, tests.
+3. `split/731-03-qrt-core` — `qaiqrt/` graph build/parse/engine/optimizers (with temporary
+   stubs for the QDT/CBOM/dynamic tools added next).
+4. `split/731-04-qrt-qdt-cbom-dynamic` — QDT half-life, CBOM export, dynamic waves, tests.
+5. `split/731-05-db-store` — `db/quartex*.go` provider/job and graph/run stores.
+6. `split/731-06-qai-api` — `format=quantum` wiring plus `/api/qai/*` endpoints.
+7. `split/731-07-qrt-api` — `/api/qrt/*` endpoints and host tools.
+8. `split/731-08-web-api-types` — web API client and types.
+9. `split/731-09-web-qai-page` — System → QUARTEX page and nav item.
+10. `split/731-10-web-qrt-tab` — QRT tab on the task detail page.
+11. `split/731-11-web-i18n-docs` — locale strings (all dictionaries) and this document.
+
+The tip of the stack must be tree-identical to this branch; open the PRs in stack order and
+rebase the stack onto `upstream/main` again right before the first one.
