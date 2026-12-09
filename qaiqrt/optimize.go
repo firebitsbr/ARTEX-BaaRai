@@ -98,6 +98,12 @@ func BuildQUBO(cands []Candidate, penalty float64) map[string]any {
 	return map[string]any{"Q": q, "offset": 0, "variables": len(cands), "candidate_keys": keys, "objective": "minimize"}
 }
 
+// qaoaIllustrativeWarning is attached to every QAOA-mode run: the generated
+// circuit is a p=1 ansatz with fixed angles (gamma=pi/4, beta=pi/8), encoded
+// from the real QUBO matrix but never variationally optimized, so its samples
+// must not be presented as optimized quantum results.
+const qaoaIllustrativeWarning = "QAOA mode is illustrative: p=1 ansatz with fixed angles (gamma=pi/4, beta=pi/8), not a variationally optimized run; prefer mode=sa for decision quality"
+
 func BuildQAOA(n int, theta float64) string {
 	if n <= 0 {
 		return ""
@@ -292,30 +298,36 @@ func (e *Engine) Optimize(ctx context.Context, g *Graph, opts OptimizeOptions) (
 			"program":    program,
 			"candidates": candidateKeys(cands),
 			"ansatz":     "qubo-qaoa-p1",
-			"qubo":       qubo,
+			"fixed_angles": map[string]any{
+				"gamma": 0.7853981633974483,  // pi/4
+				"beta":  0.39269908169872414, // pi/8
+			},
+			"notes": qaoaIllustrativeWarning,
+			"qubo":  qubo,
 		}
+		warning = qaoaIllustrativeWarning
 		if e.QAI != nil {
 			job, subErr := e.QAI.Submit(ctx, opts.Vendor, qai.Request{
 				Kind: qai.JobCircuit, Program: program, Backend: opts.Backend,
-				Shots: opts.Shots, Params: map[string]any{"qrt_graph_id": g.ID},
+				Shots: opts.Shots, Params: map[string]any{"qrt_graph_id": g.ID, "qrt_illustrative": true},
 			})
 			if subErr == nil {
 				raw = job.Result
 				vendor = string(job.Vendor)
 				backend = opts.Backend
-				solver = "qai-qaoa"
+				solver = "qai-qaoa-p1-fixed"
 				result := qai.UnmarshalResult(job.Result)
 				if result.State == qai.StateFailed {
-					warning = "QAOA job failed: " + job.Error
+					warning += "; QAOA job failed: " + job.Error
 					raw = nil
 				} else {
 					selected = parseSelection(result, cands)
 				}
 			} else {
-				warning = "QAOA backend unavailable: " + subErr.Error()
+				warning += "; QAOA backend unavailable: " + subErr.Error()
 			}
 		} else {
-			warning = "QUARTEX engine is not configured"
+			warning += "; QUARTEX engine is not configured"
 		}
 	} else {
 		qubo := BuildQUBO(cands, opts.Penalty)
@@ -350,6 +362,10 @@ func (e *Engine) Optimize(ctx context.Context, g *Graph, opts OptimizeOptions) (
 		if solver == "" {
 			solver = "local-greedy-qubo"
 			backend = "deterministic"
+		} else {
+			// The selection came from the local fallback, not the backend
+			// sample; keep that visible in the recorded solver name.
+			solver += "+local-greedy-fallback"
 		}
 		if warning == "" {
 			warning = "backend did not return a usable sample; used deterministic QUBO greedy fallback"

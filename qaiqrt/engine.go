@@ -220,7 +220,7 @@ func (e *Engine) toolOptimize() actool.CoreTool {
 		qrtSchema(map[string]any{
 			"task_id":        qrtInt("task id; defaults to the current run context"),
 			"graph_id":       qrtInt("QRT graph id"),
-			"mode":           qrtStr("qubo (default) or qaoa"),
+			"mode":           qrtStr("qubo (default), qaoa (illustrative p=1, fixed angles), or sa (local simulated annealing, recommended)"),
 			"vendor":         qrtStr("optional QUARTEX vendor id"),
 			"backend":        qrtStr("optional backend override"),
 			"shots":          qrtInt("sampling shots"),

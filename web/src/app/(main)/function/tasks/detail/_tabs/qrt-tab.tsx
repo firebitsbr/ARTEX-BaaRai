@@ -316,7 +316,7 @@ export function QRTab({ taskId }: { taskId: string }) {
               >
                 <option value="sa">Simulated Annealing (local, recommended)</option>
                 <option value="qubo">QUBO / annealing</option>
-                <option value="qaoa">QAOA / gate-based</option>
+                <option value="qaoa">QAOA p=1 (illustrative, fixed angles)</option>
               </select>
             </div>
             <div className="space-y-1">
@@ -332,6 +332,13 @@ export function QRTab({ taskId }: { taskId: string }) {
               <Input id="qrt-vendor" value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="dwave" />
             </div>
           </div>
+          {mode === "qaoa" && (
+            <p className="text-muted-foreground text-xs">
+              {t(
+                "QAOA here is illustrative: p=1 with fixed angles (gamma=pi/4, beta=pi/8). Prefer Simulated Annealing for decision quality.",
+              )}
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
             <Button onClick={optimize} disabled={!graph || busy}>
               {t("Run QRT optimization")}

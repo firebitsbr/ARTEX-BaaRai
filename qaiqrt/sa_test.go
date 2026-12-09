@@ -117,7 +117,16 @@ func TestBuildQAOAFromQUBOAndSimulateLocally(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Optimize(qaoa): %v", err)
 	}
-	if run.Solver != "qai-qaoa" || len(run.Selected) == 0 {
+	// The modal sample of this fixed-angle circuit is the all-zero
+	// bitstring, which selects nothing; the run must say so via the greedy
+	// fallback suffix (or a plain qai-qaoa-p1-fixed if a sample did select).
+	if !strings.HasPrefix(run.Solver, "qai-qaoa-p1-fixed") || len(run.Selected) == 0 {
 		t.Fatalf("expected local simulator QAOA result, got solver=%q selected=%v warning=%q", run.Solver, run.Selected, run.Warning)
+	}
+	if !strings.Contains(run.Warning, "illustrative") || !strings.Contains(run.Warning, "fixed angles") {
+		t.Fatalf("QAOA run must carry the illustrative warning, got %q", run.Warning)
+	}
+	if !strings.Contains(string(run.Problem), "qrt_illustrative") && !strings.Contains(string(run.Problem), "fixed_angles") {
+		t.Fatalf("QAOA problem must record fixed angles, got %s", run.Problem)
 	}
 }
