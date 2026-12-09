@@ -357,18 +357,20 @@ A single PR carrying the whole feature (~14k lines) exceeds the upstream review-
 branch on top of the previous one, in order:
 
 1. `split/731-01-db-migrations` — migrations 0030–0033, `db/schema.sql`, secret column.
-2. `split/731-02-qai-provider` — `qai/` core: vendors, config, client, adapters, simulator,
-   PQC rules, TLS probe, SDK lab, engine, tests.
-3. `split/731-03-qrt-core` — `qaiqrt/` graph build/parse/engine/optimizers (with temporary
-   stubs for the QDT/CBOM/dynamic tools added next).
-4. `split/731-04-qrt-qdt-cbom-dynamic` — QDT half-life, CBOM export, dynamic waves, tests.
-5. `split/731-05-db-store` — `db/quartex*.go` provider/job and graph/run stores.
-6. `split/731-06-qai-api` — `format=quantum` wiring plus `/api/qai/*` endpoints.
-7. `split/731-07-qrt-api` — `/api/qrt/*` endpoints and host tools.
-8. `split/731-08-web-api-types` — web API client and types.
-9. `split/731-09-web-qai-page` — System → QUARTEX page and nav item.
-10. `split/731-10-web-qrt-tab` — QRT tab on the task detail page.
-11. `split/731-11-web-i18n-docs` — locale strings (all dictionaries) and this document.
+2. `split/731-02-qai-provider` — `qai/` core protocol: vendors, config, client, job, PQC
+   rules, LLM provider, tools, engine, vendor adapters and the in-process simulator.
+3. `split/731-03-qai-sdk-tls` — `qai/` SDK test lab and TLS PQC probe.
+4. `split/731-04-qrt-core` — `qaiqrt/` graph build/parse/engine/optimizers (with temporary
+   compile stubs for the QDT/CBOM/dynamic tools added next).
+5. `split/731-05-qrt-qdt-cbom-dynamic` — QDT half-life, CBOM export, dynamic waves; removes
+   the stubs from step 4.
+6. `split/731-06-db-store` — `db/quartex*.go` provider/job and graph/run stores.
+7. `split/731-07-qai-api` — `format=quantum` wiring plus `/api/qai/*` endpoints.
+8. `split/731-08-qrt-api` — `/api/qrt/*` endpoints and host tools.
+9. `split/731-09-web-api-types` — web API client and types.
+10. `split/731-10-web-qai-page` — System → QUARTEX page and nav item.
+11. `split/731-11-web-qrt-tab` — QRT tab on the task detail page.
+12. `split/731-12-web-i18n-docs` — locale strings (all dictionaries) and this document.
 
 The tip of the stack must be tree-identical to this branch; open the PRs in stack order and
 rebase the stack onto `upstream/main` again right before the first one.
