@@ -913,9 +913,15 @@ export default function QUARTEXPage() {
               {inventoryResult ? (
                 <>
                   <div className="text-muted-foreground flex flex-wrap gap-4 text-xs">
-                    <span>{t("Scanned files")}: {inventoryResult.files_scanned}</span>
-                    <span>{t("Locations")}: {inventoryResult.findings.length}</span>
-                    <span>{t("Skipped secrets")}: {inventoryResult.skipped_secret_files}</span>
+                    <span>
+                      {t("Scanned files")}: {inventoryResult.files_scanned}
+                    </span>
+                    <span>
+                      {t("Locations")}: {inventoryResult.findings.length}
+                    </span>
+                    <span>
+                      {t("Skipped secrets")}: {inventoryResult.skipped_secret_files}
+                    </span>
                   </div>
                   {inventoryResult.findings.length === 0 ? (
                     <p className="text-muted-foreground text-xs">{t("No locations found")}</p>
@@ -935,7 +941,9 @@ export default function QUARTEXPage() {
                             <TableCell>
                               <Badge variant="outline">{f.severity}</Badge>
                             </TableCell>
-                            <TableCell className="font-mono text-xs">{f.file}:{f.line}</TableCell>
+                            <TableCell className="font-mono text-xs">
+                              {f.file}:{f.line}
+                            </TableCell>
                             <TableCell className="font-mono text-xs">{f.match}</TableCell>
                             <TableCell className="text-muted-foreground max-w-md text-xs">{f.advice}</TableCell>
                           </TableRow>
