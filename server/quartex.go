@@ -273,7 +273,11 @@ func (s *Server) pgQAIRun(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 502, err.Error())
 			return
 		}
-		writeJSON(w, 200, map[string]any{"hex": fmt.Sprintf("%x", b), "bytes": len(b)})
+		source := e.RandomSource(body.Vendor)
+		writeJSON(w, 200, map[string]any{
+			"hex": fmt.Sprintf("%x", b), "bytes": len(b),
+			"random_source": source, "quantum_backed": source == "vendor-qrng",
+		})
 		return
 	}
 	job, err := e.Submit(r.Context(), body.Vendor, req)

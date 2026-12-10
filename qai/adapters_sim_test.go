@@ -127,6 +127,26 @@ func TestNormalizeCountsProbabilityHistogram(t *testing.T) {
 	}
 }
 
+func TestLocalRandomSourceIsLabelled(t *testing.T) {
+	eng := NewEngine(nil)
+	if err := eng.SetProviders([]ProviderConfig{{
+		Name: "Local Aer", Vendor: "qiskit-aer", BaseURL: "local://in-process", Enabled: true, Active: true,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := eng.RandomSource(""); got != "local-csprng" {
+		t.Fatalf("RandomSource = %q, want local-csprng", got)
+	}
+	_, res, err := RunLocalSimulator(ProviderConfig{Vendor: "qiskit-aer", BaseURL: "local://in-process"},
+		Request{Kind: JobQRNG, MaxBytes: 16})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Values["random_source"] != "local-csprng" || res.Values["quantum_backed"] != false {
+		t.Fatalf("local QRNG result is not labelled: %+v", res.Values)
+	}
+}
+
 func TestSDKCatalogAndTestPresets(t *testing.T) {
 	sdks := SDKCatalog()
 	if len(sdks) < 8 {

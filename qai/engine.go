@@ -275,13 +275,27 @@ func (e *Engine) CancelJob(ctx context.Context, id int64) error {
 	return e.saveJob(job)
 }
 
-// Random returns vendor-provided quantum random bytes.
+// Random returns vendor-provided random bytes. Only hardware-capable vendors
+// are quantum-backed; the in-process source is an operating-system CSPRNG.
 func (e *Engine) Random(ctx context.Context, vendor string, count int) ([]byte, error) {
 	cfg, client, adapter, err := e.Select(vendor, CapQRNG)
 	if err != nil {
 		return nil, err
 	}
 	return adapter.Random(ctx, client, cfg, count)
+}
+
+// RandomSource labels the origin of bytes returned by Random so callers never
+// present simulator output as hardware randomness.
+func (e *Engine) RandomSource(vendor string) string {
+	cfg, _, _, err := e.Select(vendor, CapQRNG)
+	if err != nil {
+		return "unknown"
+	}
+	if IsLocalSimulator(cfg) {
+		return "local-csprng"
+	}
+	return "vendor-qrng"
 }
 
 func (e *Engine) saveJob(job *Job) error {

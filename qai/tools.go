@@ -204,7 +204,7 @@ func (e *Engine) toolCircuit() actool.CoreTool {
 
 func (e *Engine) toolQRNG() actool.CoreTool {
 	return qaiTool("qai_qrng",
-		"Fetch quantum random bytes from a configured QRNG-capable vendor. Useful for nonces, canaries and unguessable identifiers in authorized engagements.",
+		"Fetch random bytes from a configured QRNG-capable vendor. The local in-process simulator returns operating-system CSPRNG bytes, labelled local-csprng in the result; only a hardware/vendor source is quantum-backed. Useful for nonces, canaries and unguessable identifiers in authorized engagements.",
 		qaiSchema(map[string]any{
 			"bytes":  map[string]any{"type": "integer", "description": "number of bytes (1-4096, default 32)"},
 			"vendor": qaiStr("optional vendor id; empty uses the active provider"),
@@ -218,10 +218,13 @@ func (e *Engine) toolQRNG() actool.CoreTool {
 			if err != nil {
 				return actool.Errorf(err.Error()), nil
 			}
+			source := e.RandomSource(args.Vendor)
 			return qaiJSON(map[string]any{
-				"hex":    hex.EncodeToString(b),
-				"base64": base64.StdEncoding.EncodeToString(b),
-				"bytes":  len(b),
+				"hex":            hex.EncodeToString(b),
+				"base64":         base64.StdEncoding.EncodeToString(b),
+				"bytes":          len(b),
+				"random_source":  source,
+				"quantum_backed": source == "vendor-qrng",
 			})
 		})
 }

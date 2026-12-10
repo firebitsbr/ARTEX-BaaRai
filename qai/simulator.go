@@ -59,8 +59,10 @@ func RunLocalSimulator(cfg ProviderConfig, req Request) (*Job, *Result, error) {
 			Bytes: b,
 			Text:  hex.EncodeToString(b),
 			Values: map[string]any{
-				"simulator": "quartex-inprocess-qrng",
-				"bytes":     len(b),
+				"simulator":      "quartex-inprocess-csprng",
+				"random_source":  "local-csprng",
+				"quantum_backed": false,
+				"bytes":          len(b),
 			},
 		}
 	case JobQUBO:
