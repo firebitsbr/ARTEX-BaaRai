@@ -229,7 +229,7 @@ func TestPQCAnalysis(t *testing.T) {
 
 func TestToolMetadata(t *testing.T) {
 	metas := ToolMetas()
-	want := map[string]bool{"qai_vendors": false, "qai_pqc_assess": false, "qai_optimize": false, "qai_circuit": false, "qai_qrng": false, "qai_infer": false}
+	want := map[string]bool{"qai_vendors": false, "qai_pqc_assess": false, "qai_inventory": false, "qai_optimize": false, "qai_circuit": false, "qai_qrng": false, "qai_infer": false}
 	for _, m := range metas {
 		if _, ok := want[m.Name]; !ok {
 			t.Fatalf("unexpected tool %s", m.Name)

@@ -1178,6 +1178,7 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "POST /api/qai/run", perm.Authenticated, s.pgQAIRun)
 	s.handle(mux, "POST /api/qai/pqc", perm.Authenticated, s.pgQAIPQC)
 	s.handle(mux, "GET /api/qai/pqc/rules", perm.Authenticated, s.pgQAIPQCRules)
+	s.handle(mux, "POST /api/qai/inventory", perm.Authenticated, s.pgQAIInventory)
 	s.handle(mux, "GET /api/qai/sdks", perm.Authenticated, s.pgQAIListSDKs)
 	s.handle(mux, "POST /api/qai/sdks/install", perm.Authenticated, s.pgQAIInstallSDK)
 	s.handle(mux, "POST /api/qai/sdks/autoconfigure", perm.Authenticated, s.pgQAIAutoConfigureLocal)

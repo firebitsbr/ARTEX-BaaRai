@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/qai"
+	"github.com/Autumn-27/artex/qai/pqcscan"
 )
 
 // QUARTEX HTTP API. These handlers are deliberately thin: all vendor logic
@@ -301,6 +302,35 @@ func (s *Server) pgQAIPQC(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) pgQAIPQCRules(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, 200, map[string]any{"checklist": qai.PQCChecklist()})
+}
+
+// pgQAIInventory runs a bounded, read-only source-tree inventory. All paths are
+// resolved by qai.ResolveInventoryPath so they stay inside the workspace.
+func (s *Server) pgQAIInventory(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Path            string `json:"path"`
+		MinSeverity     string `json:"min_severity"`
+		MaxFindings     int    `json:"max_findings"`
+		IncludeTests    bool   `json:"include_tests"`
+		IncludeVendored bool   `json:"include_vendored"`
+		IncludeDocs     bool   `json:"include_docs"`
+	}
+	if err := decode(w, r, &body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	opts := pqcscan.DefaultOptions()
+	opts.MinSeverity = body.MinSeverity
+	opts.MaxFindings = body.MaxFindings
+	opts.IncludeTests = body.IncludeTests
+	opts.IncludeVendored = body.IncludeVendored
+	opts.IncludeDocs = body.IncludeDocs
+	sum, err := qai.RunInventory(body.Path, opts)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, sum)
 }
 
 func (s *Server) pgQAIListSDKs(w http.ResponseWriter, r *http.Request) {

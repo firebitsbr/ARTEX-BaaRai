@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/Autumn-27/artex/qai/pqcscan"
 	"github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
 )
@@ -19,6 +20,7 @@ func (e *Engine) Tools() []actool.CoreTool {
 	return []actool.CoreTool{
 		e.toolVendors(),
 		e.toolPQC(),
+		e.toolInventory(),
 		e.toolOptimize(),
 		e.toolCircuit(),
 		e.toolQRNG(),
@@ -98,6 +100,49 @@ func (e *Engine) toolPQC() actool.CoreTool {
 				result["checklist"] = PQCChecklist()
 			}
 			return qaiJSON(result)
+		})
+}
+
+// toolInventory offers a read-only source-tree inventory. It stays inside the
+// workspace, never opens files that look like secrets, and emits matched terms
+// only, so it can be bound to agents like any other tool.
+func (e *Engine) toolInventory() actool.CoreTool {
+	return qaiTool("qai_inventory",
+		"Inventory a source tree for cryptography that may need a post-quantum migration. Read-only: stays inside the workspace, skips secrets and keys, and returns file:line locations with review advice. Use it before planning migrations, not as proof of a vulnerability.",
+		qaiSchema(map[string]any{
+			"path":             qaiStr("directory inside the workspace (default: workspace root)"),
+			"min_severity":     qaiStr("critical | high | medium | low | info (default: info)"),
+			"max_findings":     map[string]any{"type": "integer", "description": "maximum number of locations to return (default 500)"},
+			"include_tests":    map[string]any{"type": "boolean", "description": "also scan test directories"},
+			"include_vendored": map[string]any{"type": "boolean", "description": "also scan vendored dependencies"},
+			"include_docs":     map[string]any{"type": "boolean", "description": "also scan Markdown and text files"},
+		}), true, func(_ context.Context, in json.RawMessage) (actool.Result, error) {
+			var args struct {
+				Path            string `json:"path"`
+				MinSeverity     string `json:"min_severity"`
+				MaxFindings     int    `json:"max_findings"`
+				IncludeTests    bool   `json:"include_tests"`
+				IncludeVendored bool   `json:"include_vendored"`
+				IncludeDocs     bool   `json:"include_docs"`
+			}
+			if err := json.Unmarshal(in, &args); err != nil {
+				return actool.Errorf("invalid input: " + err.Error()), nil
+			}
+			opts := pqcscan.DefaultOptions()
+			opts.MinSeverity = args.MinSeverity
+			opts.MaxFindings = args.MaxFindings
+			opts.IncludeTests = args.IncludeTests
+			opts.IncludeVendored = args.IncludeVendored
+			opts.IncludeDocs = args.IncludeDocs
+			sum, err := RunInventory(args.Path, opts)
+			if err != nil {
+				return actool.Errorf(err.Error()), nil
+			}
+			return qaiJSON(map[string]any{
+				"root": sum.Root, "counts": sum.Counts, "files_scanned": sum.FilesScanned,
+				"skipped_secret_files": sum.SkippedSecretFiles, "skipped_symlinks": sum.SkippedSymlinks,
+				"truncated": sum.Truncated, "findings": sum.Findings,
+			})
 		})
 }
 
