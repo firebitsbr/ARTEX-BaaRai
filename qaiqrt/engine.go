@@ -31,6 +31,7 @@ func (e *Engine) Tools() []actool.CoreTool {
 		e.toolHalflife(),
 		e.toolCBOM(),
 		e.toolDynamic(),
+		e.toolConsolidate(),
 	}
 }
 

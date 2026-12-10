@@ -9,10 +9,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
-import type { DynamicRun, QDTRun, QRTGraph, QRTObservation, QRTRun } from "@/lib/types";
+import type { DynamicRun, QDTRun, QRTGraph, QRTInventoryResult, QRTObservation, QRTRun } from "@/lib/types";
 
 const SAMPLE = `[
   {
@@ -43,6 +44,8 @@ export function QRTab({ taskId }: { taskId: string }) {
   const [qdtReport, setQdtReport] = React.useState("");
   const [dynamicRun, setDynamicRun] = React.useState<DynamicRun | null>(null);
   const [dynamicReport, setDynamicReport] = React.useState("");
+  const [inventoryJSON, setInventoryJSON] = React.useState("[]");
+  const [inventoryResult, setInventoryResult] = React.useState<QRTInventoryResult | null>(null);
   const [dynPeriods, setDynPeriods] = React.useState("4");
   const [dynBudget, setDynBudget] = React.useState("60");
   const [dynRisk, setDynRisk] = React.useState("0.12");
@@ -573,6 +576,51 @@ export function QRTab({ taskId }: { taskId: string }) {
           </CardContent>
         </Card>
       )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("Consolidate inventory")}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-muted-foreground text-xs">
+            {t("Merge findings from several sources into one deduplicated inventory and report.")}
+          </p>
+          <Label htmlFor="qrt-inventory">{t("Findings JSON (array)")}</Label>
+          <Textarea
+            id="qrt-inventory"
+            value={inventoryJSON}
+            rows={4}
+            onChange={(e) => setInventoryJSON(e.target.value)}
+            className="font-mono text-xs"
+          />
+          <Button
+            onClick={async () => {
+              try {
+                const parsed = JSON.parse(inventoryJSON) as unknown[];
+                if (!Array.isArray(parsed)) throw new Error("array expected");
+                setBusy(true);
+                const res = await api.qrtInventory({ groups: [parsed], name: `task-${taskId}` });
+                setInventoryResult(res);
+              } catch (e) {
+                toast.error(e instanceof Error ? e.message : t("Consolidation failed"));
+              } finally {
+                setBusy(false);
+              }
+            }}
+            disabled={busy}
+          >
+            {t("Run consolidation")}
+          </Button>
+          {inventoryResult && (
+            <div className="space-y-2">
+              <p className="text-muted-foreground text-xs">
+                {t("Validation errors")}: {inventoryResult.validation_errors.length}
+              </p>
+              <Markdown text={inventoryResult.report} />
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {dynamicReport && (
         <Card>

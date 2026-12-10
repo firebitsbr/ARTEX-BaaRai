@@ -31,6 +31,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import type {
+  QAIInventorySummary,
   QAIJob,
   QAIProvider,
   QAISDKStatus,
@@ -110,6 +111,8 @@ export default function QUARTEXPage() {
   const [runResult, setRunResult] = React.useState<unknown>(null);
   const [pqcText, setPqcText] = React.useState("");
   const [pqcResult, setPqcResult] = React.useState<unknown>(null);
+  const [inventoryPath, setInventoryPath] = React.useState(".");
+  const [inventoryResult, setInventoryResult] = React.useState<QAIInventorySummary | null>(null);
   const [sdks, setSdks] = React.useState<QAISDKStatus[]>([]);
   const [presets, setPresets] = React.useState<QAITestPreset[]>([]);
   const [presetResult, setPresetResult] = React.useState<QAITestPresetResult | null>(null);
@@ -256,6 +259,18 @@ export default function QUARTEXPage() {
     }
   };
 
+  const runInventory = async () => {
+    setBusy(true);
+    try {
+      const r = await api.qaiInventory({ path: inventoryPath, min_severity: "low", max_findings: 200 });
+      setInventoryResult(r);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("Inventory failed"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const autoConfigureLocal = async () => {
     setBusy(true);
     try {
@@ -370,6 +385,7 @@ export default function QUARTEXPage() {
           <TabsTrigger value="run">{t("Run a job")}</TabsTrigger>
           <TabsTrigger value="jobs">{t("Job ledger")}</TabsTrigger>
           <TabsTrigger value="pqc">{t("Post-quantum")}</TabsTrigger>
+          <TabsTrigger value="inventory">{t("Inventory")}</TabsTrigger>
           <TabsTrigger value="vendors">{t("Vendor catalogue")}</TabsTrigger>
         </TabsList>
 
@@ -867,6 +883,67 @@ export default function QUARTEXPage() {
                 <pre className="bg-muted overflow-auto rounded-md p-3 text-xs">
                   {JSON.stringify(pqcResult, null, 2)}
                 </pre>
+              ) : null}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="inventory" className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>{t("Source tree inventory")}</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <Label htmlFor="inventory-path">{t("Directory (inside workspace)")}</Label>
+              <div className="flex flex-wrap gap-2">
+                <Input
+                  id="inventory-path"
+                  value={inventoryPath}
+                  onChange={(e) => setInventoryPath(e.target.value)}
+                  className="max-w-md font-mono"
+                />
+                <Button onClick={() => void runInventory()} disabled={busy || !inventoryPath}>
+                  {busy ? <Loader2Icon className="size-4 animate-spin" /> : <ShieldCheckIcon className="size-4" />}{" "}
+                  {t("Run inventory")}
+                </Button>
+              </div>
+              <p className="text-muted-foreground text-xs">
+                {t("Secrets and key files are never opened; only matched terms are shown.")}
+              </p>
+              {inventoryResult ? (
+                <>
+                  <div className="text-muted-foreground flex flex-wrap gap-4 text-xs">
+                    <span>{t("Scanned files")}: {inventoryResult.files_scanned}</span>
+                    <span>{t("Locations")}: {inventoryResult.findings.length}</span>
+                    <span>{t("Skipped secrets")}: {inventoryResult.skipped_secret_files}</span>
+                  </div>
+                  {inventoryResult.findings.length === 0 ? (
+                    <p className="text-muted-foreground text-xs">{t("No locations found")}</p>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>{t("Severity")}</TableHead>
+                          <TableHead>{t("Location")}</TableHead>
+                          <TableHead>{t("Match")}</TableHead>
+                          <TableHead>{t("Note")}</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {inventoryResult.findings.slice(0, 100).map((f, i) => (
+                          <TableRow key={`${f.id}-${f.file}-${f.line}-${i}`}>
+                            <TableCell>
+                              <Badge variant="outline">{f.severity}</Badge>
+                            </TableCell>
+                            <TableCell className="font-mono text-xs">{f.file}:{f.line}</TableCell>
+                            <TableCell className="font-mono text-xs">{f.match}</TableCell>
+                            <TableCell className="text-muted-foreground max-w-md text-xs">{f.advice}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                </>
               ) : null}
             </CardContent>
           </Card>

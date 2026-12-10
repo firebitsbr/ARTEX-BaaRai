@@ -27,6 +27,7 @@ randomness, and for assessing whether a target's cryptography survives Shor/Grov
 | Engine | `qai/engine.go` | Provider selection, capability checks, job lifecycle, in-memory/store ledger |
 | LLM backend | `qai/provider.go` | `FormatQuantum` / `format=quantum` implements the `llm.Provider` contract |
 | PQC analysis | `qai/pqc.go` | 14 detectors + NIST migration checklist |
+| Source inventory | `qai/pqcscan/` | Read-only AST/manifest inventory of crypto locations in a source tree |
 | Agent tools | `qai/tools.go` | `qai_vendors`, `qai_pqc_assess`, `qai_optimize`, `qai_circuit`, `qai_qrng`, `qai_infer` |
 | Persistence | `db/quartex.go` | Sealed credentials, provider profiles, job history |
 | HTTP API | `server/quartex.go` | `/api/qai/*` handlers |
@@ -130,6 +131,7 @@ All routes require the normal ARTEX bearer token.
 | GET | `/api/qai/jobs/{id}` | One job |
 | POST | `/api/qai/jobs/{id}/cancel` | Cancel a job (if the vendor exposes a cancel endpoint) |
 | POST | `/api/qai/pqc` | Analyze text for quantum-vulnerable cryptography |
+| POST | `/api/qai/inventory` | Bounded, read-only inventory of a source tree (workspace-confined) |
 | GET | `/api/qai/pqc/rules` | PQC migration checklist |
 
 Example circuit job:
@@ -154,6 +156,7 @@ curl -s -X POST http://127.0.0.1:8787/api/qai/pqc \
 | --- | --- | --- |
 | `qai_vendors` | yes | List vendors, capabilities and configured providers |
 | `qai_pqc_assess` | yes | Offline PQC analysis of a finding/config snippet |
+| `qai_inventory` | yes | Inventory crypto locations in a source tree; matched terms only, secrets never opened |
 | `qai_optimize` | no | Submit a QUBO/Ising model to an annealer |
 | `qai_circuit` | no | Submit an OpenQASM/Quil/Q#/Cirq/vendor-native program |
 | `qai_qrng` | no | Fetch quantum random bytes (network call) |
@@ -230,6 +233,12 @@ maximum 5 min). A synchronous vendor response is stored as a completed job with 
 - `qai_infer` is batch-oriented. It is not a low-latency replacement for the main LLM profile.
 - AWS SigV4 is implemented for JSON POST requests; S3-style services and streaming APIs need a
   dedicated adapter.
+- The local in-process “QRNG” uses the operating-system CSPRNG. Its result and the
+  `qai_qrng` tool label it `local-csprng` / `quantum_backed: false`; only a hardware or vendor
+  source is reported as quantum-backed.
+- The source inventory is a first-pass locator, not a proof of a vulnerability. It never follows
+  symlinks, never opens files that look like secrets or keys, and emits only the matched term by
+  default. Results are `code` (read from source) or `declared` (dependency manifest).
 
 ## QUARTEX-QRT: live crypto dependency twin
 
@@ -266,6 +275,17 @@ lineage and planner can use it as fact/finding ancestry.
   fallback runs locally. The run records `solver`, `vendor`, `backend` and a warning, so local
   results are never presented as hardware results.
 
+### Structured inventory and consolidation
+
+`qaiqrt/findings.go` records one fact per fingerprint with a verdict
+(`confirmed`, `needs_validation`, `rejected`), an evidence level (`live`, `code`,
+`stated`, `declared`), blast radius, severity rationale, migration target and
+remediation state. `qaiqrt_consolidate` and `POST /api/qrt/inventory` merge
+records from several sources, deduplicate by fingerprint, surface disagreements
+as conflicts, apply a threat profile and render a CycloneDX CBOM plus the
+validation/remediation report. Coverage units record what was examined and what
+was not. No record is written to the task database by the stateless endpoint.
+
 ### Planner loop and reports
 
 `qaiqrt_report` renders a NIST-aligned Markdown report with the exposure table, selected migration
@@ -292,6 +312,7 @@ implemented in `qaiqrt/cbom.go`).
 | GET | `/api/qrt/halflife/{id}` | load a QDT run and its entries |
 | GET | `/api/qrt/halflife/{id}/report?task=` | download the QDT timeline report |
 | POST | `/api/qrt/intent` | create an approved follow-up planner intent |
+| POST | `/api/qrt/inventory` | consolidate findings from several sources into one CBOM and report |
 | GET | `/api/qrt/dynamic?task=` | list saved dynamic migration plans |
 | POST | `/api/qrt/dynamic` | compute a time-indexed dynamic migration plan |
 | GET | `/api/qrt/dynamic/{id}` | load a dynamic plan |

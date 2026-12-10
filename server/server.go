@@ -1202,6 +1202,7 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "GET /api/qrt/dynamic/{id}", perm.Authenticated, s.pgQRTDynamicGet)
 	s.handle(mux, "GET /api/qrt/dynamic/{id}/report", perm.Authenticated, s.pgQRTDynamicReport)
 	s.handle(mux, "POST /api/qrt/intent", perm.Authenticated, s.pgQRTIntent)
+	s.handle(mux, "POST /api/qrt/inventory", perm.Authenticated, s.pgQRTInventory)
 
 	return mux
 }

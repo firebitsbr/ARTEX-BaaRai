@@ -2151,6 +2151,32 @@ export interface QAITestPresetResult {
   finding_note: string;
 }
 
+export interface QAIInventoryFinding {
+  id: string;
+  title: string;
+  severity: "critical" | "high" | "medium" | "low" | "info";
+  category: string;
+  advice: string;
+  file: string;
+  line: number;
+  match: string;
+  source: string;
+  evidence_level: "code" | "declared";
+  dependency_group?: string;
+}
+
+export interface QAIInventorySummary {
+  root: string;
+  findings: QAIInventoryFinding[];
+  counts: Record<string, number>;
+  files_scanned: number;
+  skipped_secret_files: number;
+  skipped_symlinks: number;
+  skipped_large: number;
+  skipped_unreadable: number;
+  truncated: boolean;
+}
+
 export interface QAITLSProbeResult {
   target: string;
   reachable: boolean;
@@ -2164,6 +2190,14 @@ export interface QAITLSProbeResult {
   cert_not_after?: string;
   verdict: string;
   error?: string;
+}
+
+export interface QRTInventoryResult {
+  findings: Record<string, unknown>[];
+  conflicts: Record<string, unknown>[];
+  validation_errors: string[];
+  cbom: Record<string, unknown>;
+  report: string;
 }
 
 // ---- QUARTEX-QRT (crypto graph + quantum migration) ----

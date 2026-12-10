@@ -359,6 +359,30 @@ func (s *Server) pgQRTReport(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(qaiqrt.MarkdownReport(g, run)))
 }
 
+// pgQRTInventory consolidates findings from several sources into one
+// inventory. It is stateless: no task data is read or written.
+func (s *Server) pgQRTInventory(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Groups        [][]qaiqrt.Finding    `json:"groups"`
+		Prior         []qaiqrt.Finding      `json:"prior"`
+		Ledger        []qaiqrt.CoverageUnit `json:"ledger"`
+		ThreatProfile string                `json:"threat_profile"`
+		Name          string                `json:"name"`
+	}
+	if err := decode(w, r, &body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	findings, conflicts := qaiqrt.MergeFindings(body.Groups, body.Prior)
+	qaiqrt.ApplyThreatProfile(findings, body.ThreatProfile)
+	errs := append(qaiqrt.ValidateFindings(findings), qaiqrt.ValidateCoverageLedger(body.Ledger)...)
+	writeJSON(w, 200, map[string]any{
+		"findings": findings, "conflicts": conflicts, "validation_errors": errs,
+		"cbom":   qaiqrt.BuildCBOMFromFindings(findings, body.Name),
+		"report": qaiqrt.MarkdownReportWithFindings(nil, nil, findings, body.Ledger),
+	})
+}
+
 func (s *Server) pgQDTList(w http.ResponseWriter, r *http.Request) {
 	if s.qrtEngine(w) == nil {
 		return

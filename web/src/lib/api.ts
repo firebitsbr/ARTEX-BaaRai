@@ -81,8 +81,10 @@ import type {
   NotificationMeta,
   PromptVar,
   PromptVersion,
+  QAIInventorySummary,
   QAIJob,
   QAIPQCSummary,
+  QRTInventoryResult,
   QAIProvider,
   QAISDKInstallResult,
   QAISDKStatus,
@@ -1702,6 +1704,14 @@ export const api = {
       checklist,
     }),
   qaiPQCRules: () => get<{ checklist: string[] }>("/qai/pqc/rules"),
+  qaiInventory: (body: {
+    path?: string;
+    min_severity?: string;
+    max_findings?: number;
+    include_tests?: boolean;
+    include_vendored?: boolean;
+    include_docs?: boolean;
+  }) => post<QAIInventorySummary>("/qai/inventory", body),
   qaiSDKs: () => get<{ sdks: QAISDKStatus[] }>("/qai/sdks"),
   qaiInstallSDK: (id: string, auto_configure = true) =>
     post<QAISDKInstallResult>("/qai/sdks/install", { id, auto_configure }),
@@ -1711,6 +1721,14 @@ export const api = {
   qaiRunPreset: (id: string) => post<QAITestPresetResult>("/qai/presets/run", { id }),
   qaiTLSProbe: (target: string, insecure_skip_verify = false) =>
     post<QAITLSProbeResult>("/qai/tls-probe", { target, insecure_skip_verify }),
+
+  qrtInventory: (body: {
+    groups?: unknown[][];
+    prior?: unknown[];
+    ledger?: unknown[];
+    threat_profile?: string;
+    name?: string;
+  }) => post<QRTInventoryResult>("/qrt/inventory", body),
 
   // ---- QUARTEX-QRT ----
   qrtGraphs: (task?: string) => get<{ graphs: QRTGraphSummary[] }>(`/qrt/graphs${tq(task)}`),
